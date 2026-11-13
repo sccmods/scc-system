@@ -1,7 +1,7 @@
 // ConvictionSystem - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe 1.04).
 //
-// Process-level tweaks that FusionFix does not do (it already covers SkipIntro, CPU affinity, DLC, LAN
-// and windowed mode). No game code or data is touched; every switch is in ConvictionSystem.ini.
+// Process-level tweaks. No game code or data is touched (only exe import slots); every switch is in
+// ConvictionSystem.ini.
 //
 //   Priority                 SetPriorityClass: Normal / AboveNormal (default) / High. The game itself
 //                            never sets its priority class (it imports SetThreadPriority only).
@@ -29,6 +29,12 @@
 //                            module + offset (GetModuleHandleEx FROM_ADDRESS), then deletes the oldest
 //                            crash-*.dmp (by write time) beyond CrashDumpKeep (0 = keep all). The log is
 //                            written with WriteFile into a stack buffer, no heap, no CRT stream locks.
+//   [CPU] Cores              exe IAT SetProcessAffinityMask (the game's call at 0x45FAA3 restricts itself,
+//                            observed mask 1 = one core, which freezes it on many-core CPUs): Game keeps
+//                            the game's mask, 4 = 0xF, All = the system mask. A reload re-applies it.
+//   [CPU] PreciseSleep       exe IAT Sleep / SleepEx: 10..100 ms, not alertable -> Sleep(ms - 2), then spin
+//                            on QueryPerformanceCounter until ms have passed since the call.
+//                            Both stay off when Fusion Fix (affinity) or scc-lan-fix (both) does them.
 //
 // What it cannot see: a crash on the game's main thread. WinMain (0x442B22) runs the game loop inside
 // __try / __except(0x412572): that filter builds the "General protection fault! History: ..." text
@@ -55,6 +61,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include "scc.h"
 
 namespace {
 
@@ -66,6 +73,8 @@ struct Config {
     bool crashDump;
     int crashDumpKeep;   // 0 = keep all
     bool log;
+    int cores;           // 0 = the game's mask, 4 = 0xF, -1 = all
+    volatile bool preciseSleep;
 };
 
 Config g_cfg;
@@ -135,6 +144,10 @@ void LoadConfig() {
     g_cfg.crashDumpKeep = GetPrivateProfileIntA("System", "CrashDumpKeep", 5, ini);
     if (g_cfg.crashDumpKeep < 0) g_cfg.crashDumpKeep = 0;
     g_cfg.log = GetPrivateProfileIntA("System", "Log", 1, ini) != 0;
+    char cores[16];
+    GetPrivateProfileStringA("CPU", "Cores", "4", cores, sizeof(cores), ini);
+    g_cfg.cores = !_stricmp(cores, "All") ? -1 : !_stricmp(cores, "Game") ? 0 : 4;
+    g_cfg.preciseSleep = GetPrivateProfileIntA("CPU", "PreciseSleep", 1, ini) != 0;
 }
 
 const char* PriorityName(DWORD cls) {
@@ -452,12 +465,138 @@ void SetUpCrashDumps(bool log) {
         g_dumpThreadReady || th ? "" : ", no dump thread (dumps written on the crashing thread)", g_prevFilter);
 }
 
+// ---------------------------------------------------------------------------------------------
+// CPU: affinity and precise Sleep (exe IAT)
+// ---------------------------------------------------------------------------------------------
+// The exe's import slot for dll!fn (by name), or null.
+void** FindImport(const char* dll, const char* fn) {
+    BYTE* base = reinterpret_cast<BYTE*>(GetModuleHandleA(nullptr));
+    auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress) return nullptr;
+    for (auto d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress); d->Name; ++d) {
+        if (_stricmp(reinterpret_cast<char*>(base + d->Name), dll) || !d->OriginalFirstThunk) continue;
+        auto names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->OriginalFirstThunk);
+        auto slots = reinterpret_cast<void**>(base + d->FirstThunk);
+        for (int i = 0; names[i].u1.AddressOfData; ++i)
+            if (!IMAGE_SNAP_BY_ORDINAL(names[i].u1.Ordinal) &&
+                !strcmp(reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names[i].u1.AddressOfData)->Name, fn))
+                return &slots[i];
+    }
+    return nullptr;
+}
+
+// Swaps the slot if it still points into kernel32 / kernelbase (no other mod hooked it).
+// Returns null, or why it didn't (DllMain: the log isn't open yet).
+const char* HookSlot(void** slot, void* hook, void** real) {
+    if (!slot) return "not imported by the game";
+    HMODULE owner = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       static_cast<LPCSTR>(*slot), &owner);
+    if (owner != GetModuleHandleA("kernel32.dll") && owner != GetModuleHandleA("kernelbase.dll"))
+        return "already hooked by another module";
+    DWORD old;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return "VirtualProtect failed";
+    *real = *slot;
+    *slot = hook;
+    VirtualProtect(slot, sizeof(void*), old, &old);
+    return nullptr;
+}
+
+using AffinityFn = BOOL(WINAPI*)(HANDLE, DWORD_PTR);
+using SleepFn = void(WINAPI*)(DWORD);
+using SleepExFn = DWORD(WINAPI*)(DWORD, BOOL);
+AffinityFn g_realAffinity;
+SleepFn g_realSleep;
+SleepExFn g_realSleepEx;
+DWORD_PTR g_gameMask = 0;   // what the game asked for
+volatile bool g_gameMaskSeen = false;
+LARGE_INTEGER g_qpf;
+
+DWORD_PTR WantedMask(DWORD_PTR game) {
+    DWORD_PTR proc = 0, sys = 0;
+    GetProcessAffinityMask(GetCurrentProcess(), &proc, &sys);
+    if (g_cfg.cores < 0 && sys) return sys;
+    if (g_cfg.cores == 4 && (sys & 0xF)) return sys & 0xF;
+    return game;
+}
+
+BOOL WINAPI Hook_SetProcessAffinityMask(HANDLE h, DWORD_PTR mask) {
+    if (h != GetCurrentProcess() && GetProcessId(h) != GetCurrentProcessId()) return g_realAffinity(h, mask);
+    g_gameMask = mask;
+    g_gameMaskSeen = true;
+    DWORD_PTR m = WantedMask(mask);
+    BOOL ok = g_realAffinity(h, m);
+    DWORD err = GetLastError();
+    OpenLog();
+    Log("CPU: the game asked for affinity %08lX; set %08lX (%s)", (unsigned long)mask, (unsigned long)m, ok ? "ok" : "failed");
+    SetLastError(err);
+    return ok;
+}
+
+void PreciseSleep(DWORD ms) {
+    LARGE_INTEGER t0, t;
+    QueryPerformanceCounter(&t0);
+    g_realSleep(ms - 2);
+    LONGLONG end = t0.QuadPart + g_qpf.QuadPart * ms / 1000;
+    do {
+        YieldProcessor();
+        QueryPerformanceCounter(&t);
+    } while (t.QuadPart < end);
+}
+
+void WINAPI Hook_Sleep(DWORD ms) {
+    if (g_cfg.preciseSleep && ms >= 10 && ms <= 100) PreciseSleep(ms);
+    else g_realSleep(ms);
+}
+
+DWORD WINAPI Hook_SleepEx(DWORD ms, BOOL alertable) {
+    if (alertable || !g_cfg.preciseSleep || ms < 10 || ms > 100) return g_realSleepEx(ms, alertable);
+    PreciseSleep(ms);
+    return 0;
+}
+
+// DllMain: before the game's own SetProcessAffinityMask call. Logged later by the worker.
+char g_cpuNote[256];
+
+void InstallCpuHooks() {
+    QueryPerformanceFrequency(&g_qpf);
+    char why[96];
+    bool lanFix = scc::SystemDetectionReplaced(why, sizeof(why)) == 2;
+    bool fusion = scc::FusionFixPresent();
+    void* real = nullptr;
+    const char* aff = lanFix ? "left to scc-lan-fix" : fusion ? "left to Fusion Fix" : nullptr;
+    if (!aff) {
+        aff = HookSlot(FindImport("kernel32.dll", "SetProcessAffinityMask"),
+                       reinterpret_cast<void*>(&Hook_SetProcessAffinityMask), &real);
+        if (!aff) g_realAffinity = reinterpret_cast<AffinityFn>(real);
+    }
+    const char* slp = lanFix ? "left to scc-lan-fix" : nullptr;
+    if (!slp) {
+        slp = HookSlot(FindImport("kernel32.dll", "Sleep"), reinterpret_cast<void*>(&Hook_Sleep), &real);
+        if (!slp) g_realSleep = reinterpret_cast<SleepFn>(real);
+    }
+    const char* slx = slp ? slp : HookSlot(FindImport("kernel32.dll", "SleepEx"), reinterpret_cast<void*>(&Hook_SleepEx), &real);
+    if (!slx) g_realSleepEx = reinterpret_cast<SleepExFn>(real);
+    snprintf(g_cpuNote, sizeof(g_cpuNote), "CPU: SetProcessAffinityMask %s, Sleep %s, SleepEx %s", aff ? aff : "hooked",
+             slp ? slp : "hooked", slx ? slx : "hooked");
+}
+
+void ApplyCpu(bool log) {
+    const char* name = g_cfg.cores < 0 ? "All" : g_cfg.cores == 0 ? "Game" : "4";
+    if (log) Log("%s; Cores=%s PreciseSleep=%d", g_cpuNote, name, (int)g_cfg.preciseSleep);
+    if (!g_realAffinity || !g_gameMaskSeen) return;
+    DWORD_PTR m = WantedMask(g_gameMask);
+    if (!g_realAffinity(GetCurrentProcess(), m)) Log("CPU: affinity %08lX failed (error %lu)", (unsigned long)m, GetLastError());
+}
+
 // Applies g_cfg (every step is idempotent, so the worker and a reload may both run it).
 void ApplyAll(bool log) {
     ApplyPriority(log);
     ApplyPowerThrottling(log);  // before the timer request: it decides whether Windows 11 keeps honouring it
     ApplyTimerResolution(log);
     SetUpCrashDumps(log);
+    ApplyCpu(log);
 }
 
 DWORD WINAPI Worker(void*) {
@@ -495,9 +634,9 @@ extern "C" __declspec(dllexport) int __cdecl ConvictionReload() {
     g_cfg.log = log;
     ApplyAll(false);
     Log("Settings reloaded (Conviction.Sync): Priority=%s (now %s) DisablePowerThrottling=%d TimerResolution=%d "
-        "(active %u ms) CrashDump=%d CrashDumpKeep=%d",
+        "(active %u ms) CrashDump=%d CrashDumpKeep=%d Cores=%d PreciseSleep=%d",
         g_cfg.priorityName, PriorityName(GetPriorityClass(GetCurrentProcess())), g_cfg.powerThrottlingOff,
-        g_cfg.timerMs, g_timerActive, g_cfg.crashDump, g_cfg.crashDumpKeep);
+        g_cfg.timerMs, g_timerActive, g_cfg.crashDump, g_cfg.crashDumpKeep, g_cfg.cores, (int)g_cfg.preciseSleep);
     LeaveCriticalSection(&g_applyLock);
     return 1;
 }
@@ -527,6 +666,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     // Always installed; with CrashDump=0 it only hands the exception to the previous filter.
     g_prevFilter = SetUnhandledExceptionFilter(CrashFilter);
     g_filterInstalled = true;
+    InstallCpuHooks();
     HANDLE th = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr);  // runs once the loader lock is free
     if (th) CloseHandle(th);
     return TRUE;
