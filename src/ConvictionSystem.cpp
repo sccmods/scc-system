@@ -1,7 +1,7 @@
 // ConvictionSystem - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe 1.04).
 //
-// Process-level tweaks. No game code or data is touched (only exe import slots); every switch is in
-// ConvictionSystem.ini.
+// Process-level tweaks (only exe import slots), plus the [Startup] / [Unlocks] game patches in
+// Startup.cpp. Every switch is in ConvictionSystem.ini.
 //
 //   Priority                 SetPriorityClass: Normal / AboveNormal (default) / High. The game itself
 //                            never sets its priority class (it imports SetThreadPriority only).
@@ -45,7 +45,8 @@
 // it. The game's own thread-registry filter (0xE8C010, set at 0xE94330) chains to the previous filter
 // whether it is installed before or after this one, as does the CRT's (0xDCD8FB).
 //
-// Load order: DllMain only reads the INI, installs the filter and starts the worker thread; the
+// Load order: DllMain only reads the INI, installs the filter, the CPU hooks and the [Startup] /
+// [Unlocks] patches (Startup.cpp; they log through the worker) and starts the worker thread; the
 // worker (outside the loader lock) opens the log, applies the settings, loads dbghelp / winmm and
 // starts the dump thread. It logs "Ready" when done. ConvictionReload (game thread) re-reads the INI
 // and applies it again; g_applyLock keeps it and the worker from applying at the same time. A crash before that opens the log and loads
@@ -62,6 +63,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "scc.h"
+#include "startup.h"
 
 namespace {
 
@@ -87,16 +89,13 @@ HMODULE g_self;
 // ---------------------------------------------------------------------------------------------
 // Log (heap-free: also used from the crash path)
 // ---------------------------------------------------------------------------------------------
-void Log(const char* fmt, ...) {
+void LogV(const char* fmt, va_list ap) {
     if (g_log == INVALID_HANDLE_VALUE) return;
     char buf[1024];
     SYSTEMTIME t;
     GetLocalTime(&t);
     int n = snprintf(buf, sizeof(buf), "[%02d:%02d:%02d.%03d] ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
-    va_list ap;
-    va_start(ap, fmt);
     int m = vsnprintf(buf + n, sizeof(buf) - n - 2, fmt, ap);
-    va_end(ap);
     if (m < 0) m = 0;
     n += m;
     if (n > (int)sizeof(buf) - 3) n = (int)sizeof(buf) - 3;
@@ -104,6 +103,13 @@ void Log(const char* fmt, ...) {
     buf[n++] = '\n';
     DWORD w;
     WriteFile(g_log, buf, n, &w, nullptr);  // the handle is append-only: whole lines, any thread
+}
+
+void Log(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    LogV(fmt, ap);
+    va_end(ap);
 }
 
 // Opened once, by the worker or by a crash that comes before it (InitOnce: whoever is second waits).
@@ -122,12 +128,13 @@ BOOL CALLBACK OpenLogOnce(PINIT_ONCE, PVOID, PVOID*) {
 
 void OpenLog() { InitOnceExecuteOnce(&g_logOnce, OpenLogOnce, nullptr, nullptr); }
 
+char g_ini[MAX_PATH];
+
 // ---------------------------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------------------------
 void LoadConfig() {
-    char ini[MAX_PATH];
-    snprintf(ini, sizeof(ini), "%s\\ConvictionSystem.ini", g_dir);
+    const char* ini = g_ini;
     GetPrivateProfileStringA("System", "Priority", "AboveNormal", g_cfg.priorityName, sizeof(g_cfg.priorityName), ini);
     struct Named { const char* name; int cls; };
     static const Named kClasses[] = {{"Normal", NORMAL_PRIORITY_CLASS},
@@ -607,6 +614,7 @@ DWORD WINAPI Worker(void*) {
     Log("ConvictionSystem 1 loaded from %s: Priority=%s DisablePowerThrottling=%d TimerResolution=%d CrashDump=%d CrashDumpKeep=%d",
         exe, g_cfg.priorityName, g_cfg.powerThrottlingOff, g_cfg.timerMs, g_cfg.crashDump, g_cfg.crashDumpKeep);
     ApplyAll(true);
+    startup::Report();
     LeaveCriticalSection(&g_applyLock);
     Log("Ready");
     return 0;
@@ -621,10 +629,20 @@ const char* BaseName(const char* p) {
 
 }  // namespace
 
+void SystemLog(const char* fmt, ...) {
+    OpenLog();
+    va_list ap;
+    va_start(ap, fmt);
+    LogV(fmt, ap);
+    va_end(ap);
+}
+
 // Re-reads this mod's INI and applies every setting that can change while the game runs.
 // Called by Conviction.Sync on the game thread whenever the INI changes. Returns 1.
 // Priority, power throttling and the timer period are applied again (the old period is ended
 // first); CrashDump switches the always-installed filter on or off and CrashDumpKeep prunes now.
+// [Startup] NoUplay / AchievementFix and [Unlocks] DLC are patched or restored; the other
+// [Startup] keys only act while the game starts.
 // Log keeps its start-up value (the log file is opened once).
 extern "C" __declspec(dllexport) int __cdecl ConvictionReload() {
     if (!g_dir[0]) return 1;  // not running in the game
@@ -637,6 +655,7 @@ extern "C" __declspec(dllexport) int __cdecl ConvictionReload() {
         "(active %u ms) CrashDump=%d CrashDumpKeep=%d Cores=%d PreciseSleep=%d",
         g_cfg.priorityName, PriorityName(GetPriorityClass(GetCurrentProcess())), g_cfg.powerThrottlingOff,
         g_cfg.timerMs, g_timerActive, g_cfg.crashDump, g_cfg.crashDumpKeep, g_cfg.cores, (int)g_cfg.preciseSleep);
+    startup::Reload();
     LeaveCriticalSection(&g_applyLock);
     return 1;
 }
@@ -660,6 +679,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     GetModuleFileNameA(module, g_dir, MAX_PATH);
     if (char* s = strrchr(g_dir, '\\')) *s = 0;
     snprintf(g_logDir, sizeof(g_logDir), "%s\\.log", g_dir);
+    snprintf(g_ini, sizeof(g_ini), "%s\\ConvictionSystem.ini", g_dir);
     InitializeCriticalSection(&g_applyLock);
     LoadConfig();
     g_logWanted = g_cfg.log;
@@ -667,6 +687,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     g_prevFilter = SetUnhandledExceptionFilter(CrashFilter);
     g_filterInstalled = true;
     InstallCpuHooks();
+    startup::Install(g_ini);  // before WinMain: the intro, pad and Press Start code run early
     HANDLE th = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr);  // runs once the loader lock is free
     if (th) CloseHandle(th);
     return TRUE;
