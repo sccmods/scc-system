@@ -16,7 +16,8 @@
 //   AchievementFix   0x4D749E UESEQJobUnlockAchievement -> return 0
 //   AnyRefreshRate   0x78DFF1 NOP the "> 120 Hz" jg
 //   [Unlocks] DLC    the 8 ownership checks: PEC inventory weapons / gadgets, uniforms, challenge
-//                    profile flags (bit 1 = Third Echelon HQ map, 0x4ED4D9), MapConfigurationDLC.xml
+//                    profile flags (bit 1 = Third Echelon HQ map, 0x4ED4D9), MapConfigurationDLC.xml.
+//                    Live only 0 -> 1: the map list loader (0x8564E0) skips once it has read the list.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -225,6 +226,8 @@ Feature g_f[] = {
 };
 constexpr int kPadFeature = 4;
 constexpr int kPressFeature = 1;
+constexpr int kDlcFeature = 7;
+constexpr int kFeatures = sizeof(g_f) / sizeof(g_f[0]);
 
 int Hex(const char* h, BYTE* out) {
     int n = 0;
@@ -292,12 +295,14 @@ void Apply(Feature& f) {
     else if (!f.want && f.state == kOurs) f.state = Write(f, false) ? kReady : kMismatch;
 }
 
-void ReadWants() {
-    for (Feature& f : g_f) f.want = GetPrivateProfileIntA(f.sec, f.key, 1, g_ini) != 0;
+// Fills want[] (one per feature) and returns the pad mode; touches no live state.
+int ReadWants(int* want) {
+    for (size_t i = 0; i < sizeof(g_f) / sizeof(g_f[0]); ++i) want[i] = GetPrivateProfileIntA(g_f[i].sec, g_f[i].key, 1, g_ini) != 0;
     char pad[16];
     GetPrivateProfileStringA("Startup", "XboxPadLayout", "XInput", pad, sizeof(pad), g_ini);
-    g_padMode = !_stricmp(pad, "All") ? 2 : !_stricmp(pad, "Game") ? 0 : 1;
-    g_f[kPadFeature].want = g_padMode;
+    int mode = !_stricmp(pad, "All") ? 2 : !_stricmp(pad, "Game") ? 0 : 1;
+    want[kPadFeature] = mode;
+    return mode;
 }
 
 const char* StateText(const Feature& f, char* buf, size_t n) {
@@ -345,7 +350,9 @@ namespace startup {
 
 void Install(const char* ini) {
     strncpy_s(g_ini, ini, _TRUNCATE);
-    ReadWants();
+    int want[kFeatures];
+    g_padMode = ReadWants(want);
+    for (int i = 0; i < kFeatures; ++i) g_f[i].want = want[i];
     const char* aside = nullptr;
     if (!RetailExe()) aside = "not retail 1.04";
     static char allOther[48], lanOther[48];
@@ -379,16 +386,19 @@ void Report() {
 }
 
 void Reload() {
-    int was[sizeof(g_f) / sizeof(g_f[0])];
-    for (size_t i = 0; i < sizeof(g_f) / sizeof(g_f[0]); ++i) was[i] = g_f[i].want;
-    int padMode = g_padMode;
-    ReadWants();
-    for (size_t i = 0; i < sizeof(g_f) / sizeof(g_f[0]); ++i) {
+    int want[kFeatures];
+    ReadWants(want);  // the pad mode is start-up only: g_padMode stays as it is
+    for (int i = 0; i < kFeatures; ++i) {
         Feature& f = g_f[i];
-        if (f.live) Apply(f);
-        else f.want = was[i];  // start-up only: the running game keeps what it started with
+        if (!f.live) continue;  // start-up only: the running game keeps what it started with
+        // The DLC map list is read once (done flag set at 0x85654D): switching DLC off needs a restart.
+        if (i == kDlcFeature && f.state == kOurs && !want[i]) {
+            SystemLog("Unlocks: DLC=0 applies from the next start (the DLC maps stay loaded)");
+            continue;
+        }
+        f.want = want[i];
+        Apply(f);
     }
-    g_padMode = padMode;
     LogStates("Reloaded ");
 }
 
