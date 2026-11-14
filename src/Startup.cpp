@@ -2,8 +2,8 @@
 // (retail, timestamp 0x4BF6EA5E).
 //
 // DllMain (before WinMain) checks every feature's bytes. A mismatch, or bytes another mod already
-// changed, turns off only that feature. Fusion Fix does all of these itself and scc-lan-fix the
-// ones marked lanFix, so they get those sites to themselves. Live keys (NoUplay, AchievementFix,
+// changed, turns off only that feature. Another installed mod that does them (scc::DoneByOther:
+// all of them, or the ones marked lanFix) gets those sites to itself. Live keys (NoUplay, AchievementFix,
 // DLC) are switched with WriteCodeAtomic; the others only act while the game starts.
 //
 //   SkipIntro        0x41212A intro-movie function -> ret
@@ -48,7 +48,7 @@ struct Feature {
     const char* sec;
     const char* key;
     bool live;
-    bool lanFix;  // scc-lan-fix does it too
+    bool lanFix;  // a LAN fix does it too
     Patch* p;
     int n;
     int want;     // 0 = off
@@ -139,7 +139,7 @@ bool XInputMaker(int vid, int pid) {
     return vid == 0x046D && (pid == 0xC21D || pid == 0xC21E || pid == 0xC21F || pid == 0xC242);
 }
 
-// Any XInput slot connected. Calls XInputGetState; never hooks it (Splitscreen owns the IAT).
+// Any XInput slot connected. Calls XInputGetState; never hooks it (another mod may own the IAT slot).
 bool AnyXInputPad() {
     using GetStateFn = DWORD(WINAPI*)(DWORD, void*);
     HMODULE m = GetModuleHandleA("xinput1_3.dll");
@@ -348,13 +348,18 @@ void Install(const char* ini) {
     ReadWants();
     const char* aside = nullptr;
     if (!RetailExe()) aside = "not retail 1.04";
-    else if (scc::FusionFixPresent()) aside = "left to Fusion Fix";
-    char why[96];
-    bool lanFix = !aside && scc::SystemDetectionReplaced(why, sizeof(why)) == 2;
+    static char allOther[48], lanOther[48];
+    if (!aside)
+        if (const char* o = scc::DoneByOther(scc::Job::SystemFixes)) {
+            snprintf(allOther, sizeof(allOther), "left to %s", o);
+            aside = allOther;
+        }
+    const char* lan = aside ? nullptr : scc::DoneByOther(scc::Job::LanSystemFixes);
+    if (lan) snprintf(lanOther, sizeof(lanOther), "left to %s", lan);
     for (Feature& f : g_f) {
-        if (aside || (lanFix && f.lanFix)) {
+        if (aside || (lan && f.lanFix)) {
             f.state = kAside;
-            f.aside = aside ? aside : "left to scc-lan-fix";
+            f.aside = aside ? aside : lanOther;
             continue;
         }
         Check(f);
