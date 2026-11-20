@@ -13,7 +13,6 @@ da=SYSTEM
 ru=СИСТЕМА
 uk=СИСТЕМА
 zh=系统
-ar=النظام
 
 en=Quick start, unlocked DLC, higher game priority, a precise timer, more CPU cores and crash dumps.
 fr=Démarrage rapide, DLC débloqués, priorité du jeu plus haute, minuteur précis, plus de cœurs CPU et vidages de plantage.
@@ -27,7 +26,6 @@ da=Hurtig start, oplåst DLC, højere spilprioritet, en præcis timer, flere CPU
 ru=Быстрый запуск, открытые DLC, высокий приоритет игры, точный таймер, больше ядер ЦП и дампы сбоев.
 uk=Швидкий запуск, розблоковані DLC, вищий пріоритет гри, точний таймер, більше ядер процесора й дампи збоїв.
 zh=快速启动、解锁 DLC、更高的游戏优先级、精确计时器、更多 CPU 核心和崩溃转储。
-ar=بدء سريع، وفتح DLC، وأولوية أعلى للعبة، ومؤقت دقيق، وأنوية معالج أكثر، وملفات تعطل.
 
 en=CPU
 fr=CPU
@@ -41,7 +39,6 @@ da=CPU
 ru=ЦП
 uk=ПРОЦЕСОР
 zh=CPU
-ar=المعالج
 
 en=STARTUP
 fr=DÉMARRAGE
@@ -55,7 +52,6 @@ da=OPSTART
 ru=ЗАПУСК
 uk=ЗАПУСК
 zh=启动
-ar=بدء التشغيل
 
 en=UNLOCKS
 fr=DÉBLOCAGES
@@ -69,7 +65,6 @@ da=OPLÅSNINGER
 ru=РАЗБЛОКИРОВКА
 uk=РОЗБЛОКУВАННЯ
 zh=解锁
-ar=المحتوى المفتوح
 
 en=PRIORITY
 fr=PRIORITÉ
@@ -83,7 +78,6 @@ da=PRIORITET
 ru=ПРИОРИТЕТ
 uk=ПРІОРИТЕТ
 zh=优先级
-ar=الأولوية
 
 en=NORMAL
 fr=NORMALE
@@ -97,7 +91,6 @@ da=NORMAL
 ru=ОБЫЧНЫЙ
 uk=ЗВИЧАЙНИЙ
 zh=普通
-ar=عادية
 
 en=ABOVE NORMAL
 fr=SUPÉRIEURE
@@ -111,7 +104,6 @@ da=OVER NORMAL
 ru=ВЫШЕ СРЕДНЕГО
 uk=ВИЩЕ ЗВИЧАЙНОГО
 zh=高于普通
-ar=فوق العادية
 
 en=HIGH
 fr=HAUTE
@@ -125,7 +117,6 @@ da=HØJ
 ru=ВЫСОКИЙ
 uk=ВИСОКИЙ
 zh=高
-ar=عالية
 
 en=How much Windows favours the game over other programs.
 fr=À quel point Windows favorise le jeu par rapport aux autres programmes.
@@ -139,7 +130,6 @@ da=Hvor meget Windows prioriterer spillet over andre programmer.
 ru=Насколько Windows отдает предпочтение игре перед другими программами.
 uk=Наскільки Windows віддає перевагу грі над іншими програмами.
 zh=Windows 让游戏优先于其他程序的程度。
-ar=مدى تفضيل Windows للعبة على البرامج الأخرى.
 
 en=NO POWER THROTTLING
 fr=SANS BRIDAGE D'ÉNERGIE
@@ -153,7 +143,6 @@ da=INGEN STRØMBEGRÆNSNING
 ru=БЕЗ ЭНЕРГОСБЕРЕЖЕНИЯ
 uk=БЕЗ ЕНЕРГОЗБЕРЕЖЕННЯ
 zh=禁用节能降频
-ar=بلا تقييد للطاقة
 
 en=Windows never slows the game down to save power.
 fr=Windows ne ralentit jamais le jeu pour économiser l'énergie.
@@ -167,7 +156,6 @@ da=Windows sænker aldrig spillets hastighed for at spare strøm.
 ru=Windows не замедляет игру ради экономии энергии.
 uk=Windows ніколи не сповільнює гру заради економії енергії.
 zh=Windows 不会为省电而限制游戏性能。
-ar=لا يبطئ Windows اللعبة أبدا لتوفير الطاقة.
 
 en=TIMER RESOLUTION
 fr=RÉSOLUTION DU MINUTEUR
@@ -181,7 +169,6 @@ da=TIMEROPLØSNING
 ru=РАЗРЕШЕНИЕ ТАЙМЕРА
 uk=РОЗДІЛЬНІСТЬ ТАЙМЕРА
 zh=计时器精度
-ar=دقة المؤقت
 
 en=GAME DEFAULT
 fr=PAR DÉFAUT
@@ -195,7 +182,6 @@ da=SPILLETS STANDARD
 ru=КАК В ИГРЕ
 uk=ЯК У ГРІ
 zh=游戏默认
-ar=افتراضي اللعبة
 
 en=Smaller = steadier frame pacing, a bit more power use.
 fr=Plus petit = cadence d'images plus régulière, un peu plus de consommation.
@@ -209,7 +195,6 @@ da=Mindre = mere jævn billedtiming, lidt højere strømforbrug.
 ru=Меньше = ровнее смена кадров, чуть выше энергопотребление.
 uk=Менше = рівніша зміна кадрів, трохи більше енергоспоживання.
 zh=越小 = 帧间隔越稳定，耗电略增。
-ar=أصغر = توقيت إطارات أثبت، واستهلاك طاقة أكثر قليلا.
 
 en=CRASH DUMPS
 fr=VIDAGES DE PLANTAGE
@@ -223,7 +208,6 @@ da=NEDBRUDSDUMPS
 ru=ДАМПЫ СБОЕВ
 uk=ДАМПИ ЗБОЇВ
 zh=崩溃转储
-ar=ملفات التعطل
 
 en=Save a dump file when the game crashes, for bug reports.
 fr=Enregistre un fichier de vidage quand le jeu plante, pour les rapports de bug.
@@ -237,7 +221,6 @@ da=Gem en dumpfil, når spillet går ned, til fejlrapporter.
 ru=Сохранять файл дампа при сбое игры для отчетов об ошибках.
 uk=Зберігати файл дампу в разі збою гри, для звітів про помилки.
 zh=游戏崩溃时保存转储文件，用于错误报告。
-ar=حفظ ملف تفريغ عند تعطل اللعبة، لتقارير الأخطاء.
 
 en=DUMPS KEPT
 fr=VIDAGES CONSERVÉS
@@ -251,7 +234,6 @@ da=GEMTE DUMPS
 ru=ХРАНИТЬ ДАМПОВ
 uk=ЗБЕРІГАТИ ДАМПІВ
 zh=保留转储数
-ar=الملفات المحفوظة
 
 en=ALL
 fr=TOUS
@@ -265,7 +247,6 @@ da=ALLE
 ru=ВСЕ
 uk=УСІ
 zh=全部
-ar=الكل
 
 en=Older crash dumps are deleted.
 fr=Les vidages plus anciens sont supprimés.
@@ -279,7 +260,6 @@ da=Ældre nedbrudsdumps slettes.
 ru=Более старые дампы удаляются.
 uk=Старіші дампи збоїв видаляються.
 zh=较旧的崩溃转储会被删除。
-ar=تحذف ملفات التعطل الأقدم.
 
 en=CPU CORES
 fr=CŒURS CPU
@@ -293,7 +273,6 @@ da=CPU-KERNER
 ru=ЯДРА ЦП
 uk=ЯДРА ПРОЦЕСОРА
 zh=CPU 核心
-ar=أنوية المعالج
 
 en=4 CORES
 fr=4 CŒURS
@@ -307,7 +286,6 @@ da=4 KERNER
 ru=4 ЯДРА
 uk=4 ЯДРА
 zh=4 核
-ar=4 أنوية
 
 en=ALL CORES
 fr=TOUS LES CŒURS
@@ -321,7 +299,6 @@ da=ALLE KERNER
 ru=ВСЕ ЯДРА
 uk=УСІ ЯДРА
 zh=全部核心
-ar=كل الأنوية
 
 en=1 CORE (GAME)
 fr=1 CŒUR (JEU)
@@ -335,7 +312,6 @@ da=1 KERNE (SPILLET)
 ru=1 ЯДРО (ИГРА)
 uk=1 ЯДРО (ГРА)
 zh=1 核（原版）
-ar=1 نواة (اللعبة)
 
 en=How many CPU cores the game may use.
 fr=Nombre de cœurs CPU que le jeu peut utiliser.
@@ -349,7 +325,6 @@ da=Hvor mange CPU-kerner spillet må bruge.
 ru=Сколько ядер ЦП может использовать игра.
 uk=Скільки ядер процесора може використовувати гра.
 zh=游戏可使用的 CPU 核心数。
-ar=عدد أنوية المعالج التي يمكن للعبة استخدامها.
 
 en=PRECISE SLEEP
 fr=ATTENTE PRÉCISE
@@ -363,7 +338,6 @@ da=PRÆCIS DVALE
 ru=ТОЧНЫЕ ПАУЗЫ
 uk=ТОЧНІ ПАУЗИ
 zh=精确休眠
-ar=سكون دقيق
 
 en=Steadier frame pacing; uses a little more CPU.
 fr=Cadence d'images plus régulière ; utilise un peu plus de CPU.
@@ -377,7 +351,6 @@ da=Mere jævn billedtiming; bruger lidt mere CPU.
 ru=Ровнее смена кадров; чуть больше нагрузка на ЦП.
 uk=Рівніша зміна кадрів; трохи більше навантажує процесор.
 zh=帧间隔更稳定；CPU 占用略增。
-ar=توقيت إطارات أثبت؛ يستهلك المعالج أكثر قليلا.
 
 en=SKIP INTRO VIDEOS
 fr=PASSER LES VIDÉOS D'INTRO
@@ -391,7 +364,6 @@ da=SPRING INTROVIDEOER OVER
 ru=ПРОПУСК ВСТУПИТЕЛЬНЫХ ВИДЕО
 uk=БЕЗ ВСТУПНИХ ВІДЕО
 zh=跳过片头视频
-ar=تخطي المقاطع الافتتاحية
 
 en=No logo videos when the game starts.
 fr=Pas de vidéos de logos au lancement du jeu.
@@ -405,7 +377,6 @@ da=Ingen logovideoer, når spillet starter.
 ru=Без роликов с логотипами при запуске игры.
 uk=Без відео з логотипами під час запуску гри.
 zh=游戏启动时不播放 Logo 视频。
-ar=بلا مقاطع الشعارات عند بدء اللعبة.
 
 en=SKIP PRESS START
 fr=PASSER L'ÉCRAN TITRE
@@ -419,7 +390,6 @@ da=SPRING STARTSKÆRM OVER
 ru=БЕЗ «НАЖМИТЕ START»
 uk=БЕЗ ЕКРАНА СТАРТУ
 zh=跳过按键开始画面
-ar=تخطي شاشة اضغط للبدء
 
 en=Straight to the main menu, no press any key.
 fr=Directement au menu principal, sans écran titre.
@@ -433,7 +403,6 @@ da=Direkte til hovedmenuen uden tryk på en tast.
 ru=Сразу в главное меню, без «нажмите любую клавишу».
 uk=Одразу в головне меню, без «натисніть будь-яку клавішу».
 zh=直接进入主菜单，无需按任意键。
-ar=مباشرة إلى القائمة الرئيسية، دون شاشة اضغط أي مفتاح.
 
 en=NO UPLAY
 fr=SANS UPLAY
@@ -447,7 +416,6 @@ da=INGEN UPLAY
 ru=БЕЗ UPLAY
 uk=БЕЗ UPLAY
 zh=不启动 Uplay
-ar=بلا Uplay
 
 en=The game never tries to start Uplay.
 fr=Le jeu n'essaie jamais de lancer Uplay.
@@ -461,7 +429,6 @@ da=Spillet forsøger aldrig at starte Uplay.
 ru=Игра не пытается запустить Uplay.
 uk=Гра ніколи не намагається запустити Uplay.
 zh=游戏不会尝试启动 Uplay。
-ar=لا تحاول اللعبة تشغيل Uplay أبدا.
 
 en=NO HARDWARE POP-UP
 fr=SANS FENÊTRE MATÉRIEL
@@ -475,7 +442,6 @@ da=INGEN HARDWARE-POP-UP
 ru=БЕЗ ПРОВЕРКИ ОБОРУДОВАНИЯ
 uk=БЕЗ ПЕРЕВІРКИ ОБЛАДНАННЯ
 zh=无硬件弹窗
-ar=بلا نافذة فحص العتاد
 
 en=No hardware check window at start.
 fr=Pas de fenêtre de vérification du matériel au lancement.
@@ -489,7 +455,6 @@ da=Intet vindue med hardwaretjek ved start.
 ru=Без окна проверки оборудования при запуске.
 uk=Без вікна перевірки обладнання під час запуску.
 zh=启动时不显示硬件检测窗口。
-ar=بلا نافذة فحص العتاد عند البدء.
 
 en=XBOX PAD LAYOUT
 fr=DISPOSITION MANETTE XBOX
@@ -503,7 +468,6 @@ da=XBOX-KNAPLAYOUT
 ru=РАСКЛАДКА XBOX
 uk=РОЗКЛАДКА XBOX
 zh=XBOX 手柄布局
-ar=تخطيط أذرع Xbox
 
 en=XBOX-STYLE PADS
 fr=MANETTES TYPE XBOX
@@ -517,7 +481,6 @@ da=XBOX-LIGNENDE CONTROLLERE
 ru=ГЕЙМПАДЫ ТИПА XBOX
 uk=ГЕЙМПАДИ ТИПУ XBOX
 zh=XBOX 类手柄
-ar=أذرع بنمط Xbox
 
 en=EVERY PAD
 fr=TOUTES LES MANETTES
@@ -531,7 +494,6 @@ da=ALLE CONTROLLERE
 ru=ВСЕ ГЕЙМПАДЫ
 uk=УСІ ГЕЙМПАДИ
 zh=所有手柄
-ar=كل الأذرع
 
 en=GAME LIST
 fr=LISTE DU JEU
@@ -545,7 +507,6 @@ da=SPILLETS LISTE
 ru=СПИСОК ИГРЫ
 uk=СПИСОК ГРИ
 zh=游戏内置列表
-ar=قائمة اللعبة
 
 en=Which pads get the Xbox button layout.
 fr=Manettes qui reçoivent la disposition des boutons Xbox.
@@ -559,7 +520,6 @@ da=Hvilke controllere der får Xbox-knaplayoutet.
 ru=Какие геймпады получают раскладку кнопок Xbox.
 uk=Які геймпади отримують розкладку кнопок Xbox.
 zh=哪些手柄使用 Xbox 按键布局。
-ar=الأذرع التي تحصل على تخطيط أزرار Xbox.
 
 en=ACHIEVEMENT CRASH FIX
 fr=CORRECTIF PLANTAGE SUCCÈS
@@ -573,7 +533,6 @@ da=NEDBRUDSRETTELSE: GENNEMFØRELSER
 ru=ИСПРАВЛЕНИЕ СБОЯ ДОСТИЖЕНИЙ
 uk=ВИПРАВЛЕННЯ ЗБОЮ ДОСЯГНЕНЬ
 zh=成就崩溃修复
-ar=إصلاح تعطل الإنجازات
 
 en=Unlocking an achievement can't crash the game.
 fr=Débloquer un succès ne peut plus faire planter le jeu.
@@ -587,7 +546,6 @@ da=Oplåsning af en gennemførelse kan ikke få spillet til at gå ned.
 ru=Получение достижения больше не вызывает сбой игры.
 uk=Отримання досягнення більше не спричиняє збою гри.
 zh=解锁成就不会再导致游戏崩溃。
-ar=لا يمكن لفتح إنجاز أن يعطل اللعبة.
 
 en=ANY REFRESH RATE
 fr=TOUTE FRÉQUENCE D'ÉCRAN
@@ -601,7 +559,6 @@ da=ENHVER OPDATERINGSRATE
 ru=ЛЮБАЯ ЧАСТОТА ОБНОВЛЕНИЯ
 uk=БУДЬ-ЯКА ЧАСТОТА ОНОВЛЕННЯ
 zh=任意刷新率
-ar=أي معدل تحديث
 
 en=Refresh rates above 120 Hz in the video options.
 fr=Taux de rafraîchissement au-delà de 120 Hz dans les options vidéo.
@@ -615,7 +572,6 @@ da=Opdateringsrater over 120 Hz i grafikindstillingerne.
 ru=Частоты обновления выше 120 Hz в настройках видео.
 uk=Частоти оновлення понад 120 Hz у налаштуваннях відео.
 zh=视频选项中可选高于 120 Hz 的刷新率。
-ar=معدلات تحديث فوق 120 Hz في خيارات الفيديو.
 
 en=UNLOCK DLC
 fr=DÉBLOQUER LES DLC
@@ -629,7 +585,6 @@ da=LÅS DLC OP
 ru=ОТКРЫТЬ DLC
 uk=РОЗБЛОКУВАТИ DLC
 zh=解锁 DLC
-ar=فتح DLC
 
 en=DLC maps, uniforms and weapons without owning them.
 fr=Cartes, tenues et armes des DLC sans les posséder.
@@ -643,4 +598,3 @@ da=DLC-baner, -uniformer og -våben uden at eje dem.
 ru=Карты, униформа и оружие из DLC без их покупки.
 uk=Мапи, форма та зброя з DLC без їх придбання.
 zh=无需拥有即可使用 DLC 地图、制服和武器。
-ar=خرائط وأزياء وأسلحة DLC دون امتلاكها.
