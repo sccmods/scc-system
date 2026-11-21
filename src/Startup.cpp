@@ -13,8 +13,8 @@
 //                    manager; its next update (vt 0x11ACE64 +0x34) sends "SignIn"
 //                    "LIVE=0 PRESSSTART=1" once through its command slot (+0x2C)
 //   NoUplay          0xD7C8E3 jz -> jmp (the Uplay start command does nothing). On Ubisoft Connect
-//                    that command presses Shift+F2 (the overlay) and has the game run UPlayBrowser.exe
-//                    when it exits; both are skipped the same way.
+//                    that command presses Shift+F2 (the overlay hotkey; the main loop releases the keys
+//                    20 frames later); it is skipped the same way. Other Shift+F2 callers stay.
 //   NoHardwarePopup  0x442BD3 jnz -> jmp (no systemdetection.dll check window)
 //   XboxPadLayout    mid 0x4128CC: picks KT_X360 (0x4128DA) for the DirectInput pad's VID/PID
 //   AchievementFix   0x4D749E UESEQJobUnlockAchievement -> return 0
