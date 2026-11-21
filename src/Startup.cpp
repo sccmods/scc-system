@@ -1,5 +1,7 @@
-// Startup.cpp - ConvictionSystem [Startup] and [Unlocks]: code patches in Conviction_game.exe 1.04
-// (retail, timestamp 0x4BF6EA5E).
+// Startup.cpp - ConvictionSystem [Startup] and [Unlocks]: code patches in Conviction_game.exe 1.04,
+// retail (timestamp 0x4BF6EA5E) or the Ubisoft Connect 2015 rebuild (0x55DC9376; scc::GameBuild).
+// Addresses below are retail; each site has its Ubisoft Connect address in the table, with the same
+// bytes and anchors. Any other exe: nothing is patched.
 //
 // DllMain (before WinMain) checks every feature's bytes. A mismatch, or bytes another mod already
 // changed, turns off only that feature. Another installed mod that does them (scc::DoneByOther:
@@ -10,7 +12,9 @@
 //   SkipPressStart   mid 0xD7C8CC (end of the ResetPressStart command) remembers the pre-game
 //                    manager; its next update (vt 0x11ACE64 +0x34) sends "SignIn"
 //                    "LIVE=0 PRESSSTART=1" once through its command slot (+0x2C)
-//   NoUplay          0xD7C8E3 jz -> jmp (the Uplay start command does nothing)
+//   NoUplay          0xD7C8E3 jz -> jmp (the Uplay start command does nothing). On Ubisoft Connect
+//                    that command presses Shift+F2 (the overlay) and has the game run UPlayBrowser.exe
+//                    when it exits; both are skipped the same way.
 //   NoHardwarePopup  0x442BD3 jnz -> jmp (no systemdetection.dll check window)
 //   XboxPadLayout    mid 0x4128CC: picks KT_X360 (0x4128DA) for the DirectInput pad's VID/PID
 //   AchievementFix   0x4D749E UESEQJobUnlockAchievement -> return 0
@@ -18,6 +22,8 @@
 //   [Unlocks] DLC    the 8 ownership checks: PEC inventory weapons / gadgets, uniforms, challenge
 //                    profile flags (bit 1 = Third Echelon HQ map, 0x4ED4D9), MapConfigurationDLC.xml.
 //                    Live only 0 -> 1: the map list loader (0x8564E0) skips once it has read the list.
+//                    Ubisoft Connect reads MapConfigurationDLC.xml unconditionally (loader 0x856770
+//                    has no ownership gate), so only the first 5 checks exist there.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -41,7 +47,11 @@ struct Patch {
     DWORD anchorVa;      // 0 = anchor starts at va
     const char* anchor;  // checked once, before the first write
     void* stub;
+    DWORD ubiVa;         // Ubisoft Connect 2015 site; kNoSite = that build has no such check
+    DWORD ubiAnchorVa;   // 0 = anchor starts at ubiVa
 };
+
+constexpr DWORD kNoSite = 1;  // nothing to patch on that build (the check is not in its code)
 
 enum State { kReady, kOurs, kOther, kMismatch, kAside };
 
@@ -61,9 +71,10 @@ struct Feature {
 // ---------------------------------------------------------------------------------------------
 // Skip Press Start
 // ---------------------------------------------------------------------------------------------
-constexpr DWORD VT_PreGameMgr = 0x011ACE64;
+// CFlashMenuPreGameManager vtable and its command / update functions (retail; Ubisoft in Install).
+DWORD VT_PreGameMgr = 0x011ACE64;
 constexpr DWORD SLOT_Command = 0x2C, SLOT_Update = 0x34;
-constexpr DWORD FN_Command = 0x00D7C2EA, FN_Update = 0x00D79D6F;
+DWORD FN_Command = 0x00D7C2EA, FN_Update = 0x00D79D6F;
 
 void* volatile g_pressMgr;
 volatile LONG g_pressPending, g_pressDone;
@@ -101,7 +112,9 @@ void __fastcall Hook_Update(void* mgr, void* edx, float dt) {
     g_origUpdate(mgr, edx, dt);
 }
 
-bool InExe(DWORD a) { return a >= 0x400000 && a < 0x400000 + 0x1121000; }
+bool InExe(DWORD a) {
+    return a >= 0x400000 && a < 0x400000 + (scc::GameBuild() == scc::BUILD_UBI2015 ? 0x1122000u : 0x1121000u);
+}
 
 // Chains a wrapper another plugin put there; refuses an unknown exe function.
 bool WrapUpdate() {
@@ -190,27 +203,28 @@ __declspec(naked) void Stub_Pad() {
 // ---------------------------------------------------------------------------------------------
 // Feature table
 // ---------------------------------------------------------------------------------------------
+// The last two values of each row: the Ubisoft Connect 2015 site and anchor (same bytes as retail).
 Patch kIntro[] = {{0x41212A, "55", "C3", 0,
                    "55 8D 6C 24 88 81 EC ? ? ? ? A1 ? ? ? ? 33 C5 89 45 74 53 56 57 BE ? ? ? ? 68 ? ? ? ? 8B CE "
-                   "E8 ? ? ? ? E8 ? ? ? ? 50", nullptr}};
+                   "E8 ? ? ? ? E8 ? ? ? ? 50", nullptr, 0x41250A, 0}};
 Patch kPress[] = {{0xD7C8CC, "E9 E3 2E 00 00", nullptr, 0xD7C8AC,
                    "68 ? ? ? ? 50 E8 ? ? ? ? 85 C0 59 59 74 14 E8 ? ? ? ? 8B 10 8B C8 FF 92 60 02 00 00 E9",
-                   reinterpret_cast<void*>(&Stub_PressStart)}};
-Patch kUplay[] = {{0xD7C8E3, "74", "EB", 0, "74 28 E8 ? ? ? ? 8B 10 8B C8 FF 92 ? ? ? ? 3B C3", nullptr}};
-Patch kPopup[] = {{0x442BD3, "75", "EB", 0, "75 13 E8 ? ? ? ? 50 E8", nullptr}};
+                   reinterpret_cast<void*>(&Stub_PressStart), 0xD7C581, 0xD7C561}};
+Patch kUplay[] = {{0xD7C8E3, "74", "EB", 0, "74 28 E8 ? ? ? ? 8B 10 8B C8 FF 92 ? ? ? ? 3B C3", nullptr, 0xD7C598, 0}};
+Patch kPopup[] = {{0x442BD3, "75", "EB", 0, "75 13 E8 ? ? ? ? 50 E8", nullptr, 0x443472, 0}};
 Patch kPad[] = {{0x4128CC, "66 81 FF 6D 04", nullptr, 0, "66 81 FF ? ? 75 0E 66 81 FE ? ? 75 13",
-                 reinterpret_cast<void*>(&Stub_Pad)}};
-Patch kAchieve[] = {{0x4D749E, "56 8B F1", "33 C0 C3", 0, "56 8B F1 0F B6 46 ? 50 8B 46", nullptr}};
-Patch kRefresh[] = {{0x78DFF1, "7F 17", "90 90", 0, "7F 17 89 45 FC", nullptr}};
+                 reinterpret_cast<void*>(&Stub_Pad), 0x412CC5, 0}};
+Patch kAchieve[] = {{0x4D749E, "56 8B F1", "33 C0 C3", 0, "56 8B F1 0F B6 46 ? 50 8B 46", nullptr, 0x4D789D, 0}};
+Patch kRefresh[] = {{0x78DFF1, "7F 17", "90 90", 0, "7F 17 89 45 FC", nullptr, 0x78E24F, 0}};
 Patch kDlc[] = {
-    {0x4F0048, "74", "EB", 0, "74 15 FF 74 24 08 8B CE E8 ? ? ? ? 8B 40 08", nullptr},
-    {0x4F009E, "74", "EB", 0, "74 15 FF 74 24 08 8B CE E8 ? ? ? ? 8B 40 04 F7 D0", nullptr},
-    {0x784868, "75", "EB", 0, "75 25 FF 75 FC", nullptr},
-    {0x49BA61, "8B 41 7C", "33 C0 C3", 0, "8B 41 7C C1 E8 03", nullptr},
-    {0x49BA6D, "8B 41 7C", "33 C0 C3", 0, "8B 41 7C D1 E8 F7 D0", nullptr},
-    {0x856525, "0F 84 D6 00 00 00", "90 90 90 90 90 90", 0, "0F 84 ? ? ? ? 8D 45 E8 50 8B CB", nullptr},
-    {0x856544, "0F 85 AF 00 00 00", "90 90 90 90 90 90", 0, "0F 85 ? ? ? ? 39 7D EC", nullptr},
-    {0x856557, "7E 50", "EB 15", 0, "7E 50 8B 45 E8", nullptr},  // to 0x85656E (reads the DLC map list)
+    {0x4F0048, "74", "EB", 0, "74 15 FF 74 24 08 8B CE E8 ? ? ? ? 8B 40 08", nullptr, 0x4F043D, 0},
+    {0x4F009E, "74", "EB", 0, "74 15 FF 74 24 08 8B CE E8 ? ? ? ? 8B 40 04 F7 D0", nullptr, 0x4F0493, 0},
+    {0x784868, "75", "EB", 0, "75 25 FF 75 FC", nullptr, 0x784BB5, 0},
+    {0x49BA61, "8B 41 7C", "33 C0 C3", 0, "8B 41 7C C1 E8 03", nullptr, 0x49BE20, 0},
+    {0x49BA6D, "8B 41 7C", "33 C0 C3", 0, "8B 41 7C D1 E8 F7 D0", nullptr, 0x49BE2C, 0},
+    {0x856525, "0F 84 D6 00 00 00", "90 90 90 90 90 90", 0, "0F 84 ? ? ? ? 8D 45 E8 50 8B CB", nullptr, kNoSite, 0},
+    {0x856544, "0F 85 AF 00 00 00", "90 90 90 90 90 90", 0, "0F 85 ? ? ? ? 39 7D EC", nullptr, kNoSite, 0},
+    {0x856557, "7E 50", "EB 15", 0, "7E 50 8B 45 E8", nullptr, kNoSite, 0},  // to 0x85656E (reads the DLC map list)
 };
 
 #define FEATURE(sec, key, live, lan, p) {sec, key, live, lan, p, (int)(sizeof(p) / sizeof(p[0])), 0, kReady, 0, nullptr}
@@ -333,15 +347,31 @@ void LogStates(const char* prefix) {
     }
 }
 
-bool RetailExe() {
-    auto base = reinterpret_cast<const BYTE*>(GetModuleHandleA(nullptr));
-    if (reinterpret_cast<DWORD>(base) != 0x400000) return false;
-    __try {
-        auto nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
-        return nt->FileHeader.TimeDateStamp == 0x4BF6EA5E && nt->OptionalHeader.SizeOfImage == 0x1121000;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
+// A known exe build at 0x400000 (retail 1.04 or Ubisoft Connect 2015).
+bool KnownExe() {
+    return reinterpret_cast<DWORD>(GetModuleHandleA(nullptr)) == 0x400000 && scc::GameBuild() != scc::BUILD_UNKNOWN;
+}
+
+// Ubisoft Connect 2015: every site, anchor and game address moves to that build's value; a site that
+// build doesn't have (kNoSite) leaves the feature's list. Retail keeps the table as it is.
+void UseUbiAddresses() {
+    for (Feature& f : g_f) {
+        int n = 0;
+        for (int i = 0; i < f.n; ++i) {
+            Patch p = f.p[i];
+            if (p.ubiVa == kNoSite) continue;
+            p.va = p.ubiVa;
+            p.anchorVa = p.ubiAnchorVa;
+            f.p[n++] = p;
+        }
+        f.n = n;
     }
+    VT_PreGameMgr = 0x011AD08C;
+    FN_Command = 0x00D7BF9F;
+    FN_Update = 0x00D79A24;
+    g_pressRet = 0xD7F469;
+    g_padX360 = 0x412CD3;
+    g_padNext = 0x412CCA;
 }
 
 }  // namespace
@@ -354,7 +384,8 @@ void Install(const char* ini) {
     g_padMode = ReadWants(want);
     for (int i = 0; i < kFeatures; ++i) g_f[i].want = want[i];
     const char* aside = nullptr;
-    if (!RetailExe()) aside = "not retail 1.04";
+    if (!KnownExe()) aside = "unknown game build";
+    else if (scc::GameBuild() == scc::BUILD_UBI2015) UseUbiAddresses();
     static char allOther[48], lanOther[48];
     if (!aside)
         if (const char* o = scc::DoneByOther(scc::Job::SystemFixes)) {
@@ -379,6 +410,7 @@ void Install(const char* ini) {
 }
 
 void Report() {
+    SystemLog("Game build: %s", scc::BuildName(scc::GameBuild()));
     if (g_f[kPressFeature].state == kAside)  // only a whole-exe reason sets aside a non-lanFix feature
         SystemLog("Startup, Unlocks: %s; game patches skipped", g_f[kPressFeature].aside);
     else

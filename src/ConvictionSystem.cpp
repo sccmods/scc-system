@@ -1,4 +1,5 @@
-// ConvictionSystem - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe 1.04).
+// ConvictionSystem - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe 1.04:
+// retail, or the Ubisoft Connect 2015 rebuild; game addresses in comments are retail).
 //
 // Process-level tweaks (only exe import slots), plus the [Startup] / [Unlocks] game patches in
 // Startup.cpp. Every switch is in ConvictionSystem.ini.
