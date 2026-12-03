@@ -14,7 +14,9 @@
 //   SkipIntro        0x41212A intro-movie function -> ret
 //   SkipPressStart   mid 0xD7C8CC (end of the ResetPressStart command) remembers the pre-game
 //                    manager; its next update (vt 0x11ACE64 +0x34) sends "SignIn"
-//                    "LIVE=0 PRESSSTART=1" once through its command slot (+0x2C)
+//                    "LIVE=0 PRESSSTART=1" once through its command slot (+0x2C). On Ubisoft
+//                    Connect the front end runs the subclass FlashMenu3DManager, whose update
+//                    calls the base one directly: its own slot (vt 0x11AE974 +0x34) is hooked too
 //   NoUplay          0xD7C8E3 jz -> jmp (the Uplay start command does nothing). On Ubisoft Connect
 //                    that command presses Shift+F2 (the overlay hotkey; the main loop releases the keys
 //                    20 frames later); it is skipped the same way. Other Shift+F2 callers stay.
@@ -94,45 +96,84 @@ __declspec(naked) void Stub_PressStart() {
     }
 }
 
+// FlashMenu3DManager (derives from CFlashMenuPreGameManager; the front end's manager on Ubisoft
+// Connect): its update calls the base update directly, not through the vtable, so the base slot's
+// hook never runs for it. Its own slot gets a second hook. Ubisoft Connect only (0 = not hooked);
+// optional: if its bytes differ, only the base slot is hooked.
+DWORD VT_3DMgr, FN_3DCommand, FN_3DUpdate;
+int g_hook3D;  // 1 = hooked, -1 = bytes differ (see Report), 0 = not tried
+
 using UpdateFn = void(__fastcall*)(void*, void*, float);
 using CommandFn = int(__fastcall*)(void*, void*, const char*, const char*, int);
-UpdateFn g_origUpdate;
+UpdateFn g_origUpdate, g_origUpdate3D;
 
 // The next update after ResetPressStart: inside the handler the any-key listeners would survive.
-void __fastcall Hook_Update(void* mgr, void* edx, float dt) {
-    if (g_pressPending && !g_pressDone && mgr == g_pressMgr) {
-        g_pressPending = 0;
-        g_pressDone = 1;
-        bool ok = true;
-        __try {
-            auto cmd = reinterpret_cast<CommandFn>((*reinterpret_cast<DWORD**>(mgr))[SLOT_Command / 4]);
-            cmd(mgr, nullptr, "SignIn", "LIVE=0 PRESSSTART=1", 0);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            ok = false;
-        }
-        SystemLog("Startup: Press Start %s", ok ? "skipped" : "skip faulted");
+// Sends SignIn once, whichever update hook gets there first.
+void PressStartTick(void* mgr) {
+    if (g_pressDone || !g_pressPending || mgr != g_pressMgr) return;
+    if (InterlockedCompareExchange(&g_pressDone, 1, 0)) return;
+    g_pressPending = 0;
+    bool ok = true;
+    __try {
+        auto cmd = reinterpret_cast<CommandFn>((*reinterpret_cast<DWORD**>(mgr))[SLOT_Command / 4]);
+        cmd(mgr, nullptr, "SignIn", "LIVE=0 PRESSSTART=1", 0);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        ok = false;
     }
+    SystemLog("Startup: Press Start %s", ok ? "skipped" : "skip faulted");
+}
+
+void __fastcall Hook_Update(void* mgr, void* edx, float dt) {
+    PressStartTick(mgr);
     g_origUpdate(mgr, edx, dt);
+}
+
+// The original calls the base update directly (not Hook_Update), so this never recurses.
+void __fastcall Hook_Update3D(void* mgr, void* edx, float dt) {
+    PressStartTick(mgr);
+    g_origUpdate3D(mgr, edx, dt);
 }
 
 bool InExe(DWORD a) {
     return a >= 0x400000 && a < 0x400000 + (scc::GameBuild() == scc::BUILD_UBI2015 ? 0x1122000u : 0x1121000u);
 }
 
-// Chains a wrapper another plugin put there; refuses an unknown exe function.
-bool WrapUpdate() {
+// Hooks a vtable's update slot. Chains a wrapper another plugin put there; refuses an unknown exe
+// function in the command or update slot, or an update whose bytes differ.
+bool WrapUpdate(DWORD vtAddr, DWORD fnCmd, DWORD fnUpd, const char* updBytes, UpdateFn& orig, void* hook) {
     scc::PatchLock lock;
-    const DWORD* vt = reinterpret_cast<const DWORD*>(VT_PreGameMgr);
-    DWORD cmd = vt[SLOT_Command / 4], upd = vt[SLOT_Update / 4];
-    if (cmd != FN_Command && InExe(cmd)) return false;
-    if (upd == FN_Update) {
-        if (!CheckBytes(FN_Update, "55 8B EC D9 45 08 83 EC 48 56 57 51 D9 1C 24 8B F1 E8 ? ? ? ? 8B 8E C4 02 00 00"))
-            return false;
+    const DWORD* vt = reinterpret_cast<const DWORD*>(vtAddr);
+    DWORD cmd, upd;
+    __try {
+        cmd = vt[SLOT_Command / 4];
+        upd = vt[SLOT_Update / 4];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    if (cmd != fnCmd && InExe(cmd)) return false;
+    if (upd == fnUpd) {
+        if (!CheckBytes(fnUpd, updBytes)) return false;
     } else if (InExe(upd)) {
         return false;
     }
-    g_origUpdate = reinterpret_cast<UpdateFn>(upd);
-    return scc::PatchSlot(VT_PreGameMgr, SLOT_Update, reinterpret_cast<void*>(&Hook_Update));
+    orig = reinterpret_cast<UpdateFn>(upd);
+    return scc::PatchSlot(vtAddr, SLOT_Update, hook);
+}
+
+bool WrapUpdates() {
+    if (!WrapUpdate(VT_PreGameMgr, FN_Command, FN_Update,
+                    "55 8B EC D9 45 08 83 EC 48 56 57 51 D9 1C 24 8B F1 E8 ? ? ? ? 8B 8E C4 02 00 00", g_origUpdate,
+                    reinterpret_cast<void*>(&Hook_Update)))
+        return false;
+    // Ubisoft Connect: FlashMenu3DManager update at 0xD81811 = push ecx; fstp [esp]; mov ebx, ecx;
+    // call 0xD79A24 (the base update; rel32 checked).
+    if (VT_3DMgr)
+        g_hook3D = WrapUpdate(VT_3DMgr, FN_3DCommand, FN_3DUpdate,
+                              "55 8B EC D9 45 08 83 EC 30 53 56 57 51 D9 1C 24 8B D9 E8 FC 81 FF FF 8B CB E8",
+                              g_origUpdate3D, reinterpret_cast<void*>(&Hook_Update3D))
+                       ? 1
+                       : -1;
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -372,6 +413,9 @@ void UseUbiAddresses() {
     VT_PreGameMgr = 0x011AD08C;
     FN_Command = 0x00D7BF9F;
     FN_Update = 0x00D79A24;
+    VT_3DMgr = 0x011AE974;
+    FN_3DCommand = 0x00D80B79;
+    FN_3DUpdate = 0x00D81811;
     g_pressRet = 0xD7F469;
     g_padX360 = 0x412CD3;
     g_padNext = 0x412CCA;
@@ -437,7 +481,7 @@ void Install(const char* ini) {
             continue;
         }
         Check(f);
-        if (&f == &g_f[kPressFeature] && f.want && f.state == kReady && !WrapUpdate()) {
+        if (&f == &g_f[kPressFeature] && f.want && f.state == kReady && !WrapUpdates()) {
             f.state = kMismatch;
             f.bad = VT_PreGameMgr + SLOT_Update;
         }
@@ -451,6 +495,10 @@ void Report() {
         SystemLog("Startup, Unlocks: %s; game patches skipped", g_f[kPressFeature].aside);
     else
         LogStates("");  // also when only SkipIntro / SkipPressStart are ours next to Fusion Fix
+    if (g_f[kPressFeature].state == kOurs && g_hook3D < 0)
+        SystemLog("Startup: SkipPressStart: FlashMenu3DManager update (vtable %08lX +0x34) differs; not hooked, "
+                  "the front end may still show Press Start",
+                  VT_3DMgr);
 }
 
 void Reload() {
