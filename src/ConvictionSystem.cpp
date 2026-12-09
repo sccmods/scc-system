@@ -153,7 +153,7 @@ void LoadConfig() {
     if (g_cfg.crashDumpKeep < 0) g_cfg.crashDumpKeep = 0;
     g_cfg.log = GetPrivateProfileIntA("System", "Log", 1, ini) != 0;
     char cores[16];
-    GetPrivateProfileStringA("CPU", "Cores", "4", cores, sizeof(cores), ini);
+    GetPrivateProfileStringA("CPU", "Cores", "All", cores, sizeof(cores), ini);
     g_cfg.cores = !_stricmp(cores, "All") ? -1 : !_stricmp(cores, "Game") ? 0 : 4;
     g_cfg.preciseSleep = GetPrivateProfileIntA("CPU", "PreciseSleep", 1, ini) != 0;
 }
