@@ -35,7 +35,7 @@
 //                            the game's mask, 4 = 0xF, All = the system mask. A reload re-applies it.
 //   [CPU] PreciseSleep       exe IAT Sleep / SleepEx: 10..100 ms, not alertable -> Sleep(ms - 2), then spin
 //                            on QueryPerformanceCounter until ms have passed since the call.
-//                            Each stays off when another installed mod does it (scc::DoneByOther).
+//                            Each stays off when another module already hooked its slot.
 //
 // What it cannot see: a crash on the game's main thread. WinMain (0x442B22) runs the game loop inside
 // __try / __except(0x412572): that filter builds the "General protection fault! History: ..." text
@@ -569,27 +569,12 @@ char g_cpuNote[256];
 
 void InstallCpuHooks() {
     QueryPerformanceFrequency(&g_qpf);
-    static char affOther[48], slpOther[48];
     void* real = nullptr;
-    const char* aff = nullptr;
-    if (const char* o = scc::DoneByOther(scc::Job::CpuAffinity)) {
-        snprintf(affOther, sizeof(affOther), "left to %s", o);
-        aff = affOther;
-    }
-    if (!aff) {
-        aff = HookSlot(FindImport("kernel32.dll", "SetProcessAffinityMask"),
-                       reinterpret_cast<void*>(&Hook_SetProcessAffinityMask), &real);
-        if (!aff) g_realAffinity = reinterpret_cast<AffinityFn>(real);
-    }
-    const char* slp = nullptr;
-    if (const char* o = scc::DoneByOther(scc::Job::PreciseSleep)) {
-        snprintf(slpOther, sizeof(slpOther), "left to %s", o);
-        slp = slpOther;
-    }
-    if (!slp) {
-        slp = HookSlot(FindImport("kernel32.dll", "Sleep"), reinterpret_cast<void*>(&Hook_Sleep), &real);
-        if (!slp) g_realSleep = reinterpret_cast<SleepFn>(real);
-    }
+    const char* aff = HookSlot(FindImport("kernel32.dll", "SetProcessAffinityMask"),
+                               reinterpret_cast<void*>(&Hook_SetProcessAffinityMask), &real);
+    if (!aff) g_realAffinity = reinterpret_cast<AffinityFn>(real);
+    const char* slp = HookSlot(FindImport("kernel32.dll", "Sleep"), reinterpret_cast<void*>(&Hook_Sleep), &real);
+    if (!slp) g_realSleep = reinterpret_cast<SleepFn>(real);
     const char* slx = slp ? slp : HookSlot(FindImport("kernel32.dll", "SleepEx"), reinterpret_cast<void*>(&Hook_SleepEx), &real);
     if (!slx) g_realSleepEx = reinterpret_cast<SleepExFn>(real);
     snprintf(g_cpuNote, sizeof(g_cpuNote), "CPU: SetProcessAffinityMask %s, Sleep %s, SleepEx %s", aff ? aff : "hooked",

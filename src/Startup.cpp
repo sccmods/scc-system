@@ -4,11 +4,8 @@
 // bytes and anchors. Any other exe: nothing is patched.
 //
 // DllMain (before WinMain) checks every feature's bytes. A mismatch, or bytes another mod already
-// changed, turns off only that feature. Another installed mod that does them (scc::DoneByOther:
-// all of them, or the ones marked lanFix) gets those sites to itself. Except SkipIntro and
-// SkipPressStart when Fusion Fix has its [GENERAL] SkipIntro (one switch for both) off: then this mod
-// does them. SignIn is sent on the next update so the opening page's any-input listeners are cleared
-// before the next click. Live keys (NoUplay, AchievementFix,
+// changed, turns off only that feature. SkipPressStart sends SignIn on the next update, so the opening
+// page's any-input listeners are cleared before the next click. Live keys (NoUplay, AchievementFix,
 // DLC) are switched with WriteCodeAtomic; the others only act while the game starts.
 //
 //   SkipIntro        0x41212A intro-movie function -> ret
@@ -64,7 +61,6 @@ struct Feature {
     const char* sec;
     const char* key;
     bool live;
-    bool lanFix;  // a LAN fix does it too
     Patch* p;
     int n;
     int want;     // 0 = off
@@ -271,16 +267,16 @@ Patch kDlc[] = {
     {0x856557, "7E 50", "EB 15", 0, "7E 50 8B 45 E8", nullptr, kNoSite, 0},  // to 0x85656E (reads the DLC map list)
 };
 
-#define FEATURE(sec, key, live, lan, p) {sec, key, live, lan, p, (int)(sizeof(p) / sizeof(p[0])), 0, kReady, 0, nullptr}
+#define FEATURE(sec, key, live, p) {sec, key, live, p, (int)(sizeof(p) / sizeof(p[0])), 0, kReady, 0, nullptr}
 Feature g_f[] = {
-    FEATURE("Startup", "SkipIntro", false, true, kIntro),
-    FEATURE("Startup", "SkipPressStart", false, false, kPress),
-    FEATURE("Startup", "NoUplay", true, true, kUplay),
-    FEATURE("Startup", "NoHardwarePopup", false, false, kPopup),
-    FEATURE("Startup", "XboxPadLayout", false, true, kPad),
-    FEATURE("Startup", "AchievementFix", true, true, kAchieve),
-    FEATURE("Startup", "AnyRefreshRate", false, false, kRefresh),
-    FEATURE("Unlocks", "DLC", true, true, kDlc),
+    FEATURE("Startup", "SkipIntro", false, kIntro),
+    FEATURE("Startup", "SkipPressStart", false, kPress),
+    FEATURE("Startup", "NoUplay", true, kUplay),
+    FEATURE("Startup", "NoHardwarePopup", false, kPopup),
+    FEATURE("Startup", "XboxPadLayout", false, kPad),
+    FEATURE("Startup", "AchievementFix", true, kAchieve),
+    FEATURE("Startup", "AnyRefreshRate", false, kRefresh),
+    FEATURE("Unlocks", "DLC", true, kDlc),
 };
 constexpr int kPadFeature = 4;
 constexpr int kPressFeature = 1;
@@ -425,22 +421,6 @@ void UseUbiAddresses() {
 
 namespace startup {
 
-// Fusion Fix skips the intro and Press Start itself ([GENERAL] SkipIntro, older builds [MAIN];
-// default on). True when it does, or when its INI can't be read.
-bool FusionSkipsIntro() {
-    char p[MAX_PATH];
-    if (!scc::FusionFixAsi(p, sizeof(p))) return true;
-    char* dot = strrchr(p, '.');
-    if (!dot) return true;
-    strcpy_s(dot, p + sizeof(p) - dot, ".ini");
-    static const char* const kSecs[] = {"GENERAL", "MAIN"};
-    for (const char* sec : kSecs) {
-        int v = GetPrivateProfileIntA(sec, "SkipIntro", -1, p);
-        if (v != -1) return v != 0;
-    }
-    return true;
-}
-
 void Install(const char* ini) {
     strncpy_s(g_ini, ini, _TRUNCATE);
     int want[kFeatures];
@@ -449,35 +429,10 @@ void Install(const char* ini) {
     const char* aside = nullptr;
     if (!KnownExe()) aside = "unknown game build";
     else if (scc::GameBuild() == scc::BUILD_UBI2015) UseUbiAddresses();
-    static char allOther[48], lanOther[48];
-    if (!aside)
-        if (const char* o = scc::DoneByOther(scc::Job::SystemFixes)) {
-            snprintf(allOther, sizeof(allOther), "left to %s", o);
-            aside = allOther;
-        }
-    const char* lan = aside ? nullptr : scc::DoneByOther(scc::Job::LanSystemFixes);
-    if (lan) snprintf(lanOther, sizeof(lanOther), "left to %s", lan);
-    // SkipIntro / SkipPressStart (features 0 and 1) are ours when Fusion Fix has them off.
-    bool fusionAside = aside == allOther && strcmp(allOther, "left to Fusion Fix") == 0;
-    bool startupOurs = fusionAside && !FusionSkipsIntro();
-    // A LAN fix that skips the intro too still gets SkipIntro (scc-lan-fix; Fusion Fix has it off).
-    static char lanReal[48];
-    if (startupOurs) {
-        const char* l = scc::DoneByOther(scc::Job::LanSystemFixes);
-        if (l && strcmp(l, "Fusion Fix") != 0) snprintf(lanReal, sizeof(lanReal), "left to %s", l);
-        SystemLog("Fusion Fix has SkipIntro off: SkipIntro and SkipPressStart are done here");
-    }
     for (Feature& f : g_f) {
-        bool startup = &f == &g_f[0] || &f == &g_f[kPressFeature];
-        if (startupOurs && startup) {
-            if (f.lanFix && lanReal[0]) {
-                f.state = kAside;
-                f.aside = lanReal;
-                continue;
-            }
-        } else if (aside || (lan && f.lanFix)) {
+        if (aside) {
             f.state = kAside;
-            f.aside = aside ? aside : lanOther;
+            f.aside = aside;
             continue;
         }
         Check(f);
@@ -491,10 +446,10 @@ void Install(const char* ini) {
 
 void Report() {
     SystemLog("Game build: %s", scc::BuildName(scc::GameBuild()));
-    if (g_f[kPressFeature].state == kAside)  // only a whole-exe reason sets aside a non-lanFix feature
+    if (g_f[kPressFeature].state == kAside)  // an unknown exe: every feature is set aside
         SystemLog("Startup, Unlocks: %s; game patches skipped", g_f[kPressFeature].aside);
     else
-        LogStates("");  // also when only SkipIntro / SkipPressStart are ours next to Fusion Fix
+        LogStates("");
     if (g_f[kPressFeature].state == kOurs && g_hook3D < 0)
         SystemLog("Startup: SkipPressStart: FlashMenu3DManager update (vtable %08lX +0x34) differs; not hooked, "
                   "the front end may still show Press Start",
