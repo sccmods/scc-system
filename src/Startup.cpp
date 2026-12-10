@@ -131,12 +131,13 @@ void __fastcall Hook_Update3D(void* mgr, void* edx, float dt) {
 }
 
 bool InExe(DWORD a) {
-    return a >= 0x400000 && a < 0x400000 + (scc::GameBuild() == scc::BUILD_UBI2015 ? 0x1122000u : 0x1121000u);
+    return a >= 0x400000 && a < 0x400000 + scc::GameImageSize();
 }
 
 // Hooks a vtable's update slot. Chains a wrapper another plugin put there; refuses an unknown exe
 // function in the command or update slot, or an update whose bytes differ.
 bool WrapUpdate(DWORD vtAddr, DWORD fnCmd, DWORD fnUpd, const char* updBytes, UpdateFn& orig, void* hook) {
+    if (!vtAddr || !fnCmd || !fnUpd) return false;
     scc::PatchLock lock;
     const DWORD* vt = reinterpret_cast<const DWORD*>(vtAddr);
     DWORD cmd, upd;
@@ -400,21 +401,21 @@ void UseUbiAddresses() {
         for (int i = 0; i < f.n; ++i) {
             Patch p = f.p[i];
             if (p.ubiVa == kNoSite) continue;
-            p.va = p.ubiVa;
-            p.anchorVa = p.ubiAnchorVa;
+            p.va = scc::VA(0, p.ubiVa);
+            p.anchorVa = scc::VA(0, p.ubiAnchorVa);
             f.p[n++] = p;
         }
         f.n = n;
     }
-    VT_PreGameMgr = 0x011AD08C;
-    FN_Command = 0x00D7BF9F;
-    FN_Update = 0x00D79A24;
-    VT_3DMgr = 0x011AE974;
-    FN_3DCommand = 0x00D80B79;
-    FN_3DUpdate = 0x00D81811;
-    g_pressRet = 0xD7F469;
-    g_padX360 = 0x412CD3;
-    g_padNext = 0x412CCA;
+    VT_PreGameMgr = scc::VA(0, 0x011AD08C);
+    FN_Command = scc::VA(0, 0x00D7BF9F);
+    FN_Update = scc::VA(0, 0x00D79A24);
+    VT_3DMgr = scc::VA(0, 0x011AE974);
+    FN_3DCommand = scc::VA(0, 0x00D80B79);
+    FN_3DUpdate = scc::VA(0, 0x00D81811);
+    g_pressRet = scc::VA(0, 0xD7F469);
+    g_padX360 = scc::VA(0, 0x412CD3);
+    g_padNext = scc::VA(0, 0x412CCA);
 }
 
 }  // namespace
@@ -428,7 +429,7 @@ void Install(const char* ini) {
     for (int i = 0; i < kFeatures; ++i) g_f[i].want = want[i];
     const char* aside = nullptr;
     if (!KnownExe()) aside = "unknown game build";
-    else if (scc::GameBuild() == scc::BUILD_UBI2015) UseUbiAddresses();
+    else if (scc::UbiLayout()) UseUbiAddresses();
     for (Feature& f : g_f) {
         if (aside) {
             f.state = kAside;
